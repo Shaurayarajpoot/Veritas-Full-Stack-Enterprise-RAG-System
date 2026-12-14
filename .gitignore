@@ -1,0 +1,14 @@
+﻿venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+data/raw_pdfs/*
+!data/raw_pdfs/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+*.db
+*.sqlite3
+*.pkl
+.vscode/
+.DS_Store
