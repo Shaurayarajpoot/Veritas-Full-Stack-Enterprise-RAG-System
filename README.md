@@ -1,192 +1,679 @@
-﻿```markdown
-# Enterprise Knowledge RAG
+# VERITAS
+### Enterprise Knowledge Intelligence System
 
-A modular, production-style Hybrid Retrieval-Augmented Generation (RAG) system built for accurate question answering over enterprise PDF documents. It combines dense vector search, BM25 keyword search, Reciprocal Rank Fusion (RRF), Cross-Encoder reranking, and Gemini generation behind a FastAPI backend and Streamlit interface.
+**An end-to-end, full-stack Advanced RAG application for intelligent document retrieval, evidence-grounded question answering, and enterprise knowledge discovery.**
 
-> **Demo Video:** *[Add your 2-minute unlisted YouTube or Loom demo link here once recorded]*
+Veritas transforms static enterprise documents into an interactive knowledge system. Users can upload PDF documents, ask natural-language questions, retrieve relevant information through hybrid search, and receive AI-generated answers supported by document-level evidence and page citations.
+
+Built with Python, FastAPI, Streamlit, Qdrant, Sentence Transformers, BM25, Cross-Encoder reranking, and Google Gemini.
+
+<p align="center">
+  <strong>Advanced RAG · Hybrid Search · Evidence-Based Answers · Full-Stack AI Engineering</strong>
+</p>
 
 ---
 
-## Why This Project Exists
+## 1. The Problem
 
-Standard vector-only RAG setups often struggle with exact terminology, acronyms, and multi-part enterprise queries. This project solves that by pairing semantic search with lexical matching and a second-pass Cross-Encoder reranker, returning grounded answers with source citations and per-request latency metrics.
+Organizations maintain enormous amounts of information across PDF reports, internal policies, technical manuals, compliance documents, research papers, and operational guidelines.
+
+Finding a reliable answer inside these documents is often difficult.
+
+Traditional keyword search struggles with semantic questions, while basic vector-only RAG systems can overlook exact terminology, acronyms, technical identifiers, and important keyword matches.
+
+Veritas addresses these limitations by combining multiple retrieval strategies into one unified knowledge system.
+
+### What Veritas provides
+
+- **Document Intelligence:** Extracts and processes information from enterprise PDF documents.
+- **Hybrid Retrieval:** Combines semantic vector search with traditional BM25 keyword retrieval.
+- **Intelligent Ranking:** Uses Reciprocal Rank Fusion and Cross-Encoder reranking to improve candidate selection.
+- **Grounded Generation:** Uses Gemini to generate answers from retrieved document evidence.
+- **Source Transparency:** Returns supporting passages, document names, and page references.
+- **Performance Visibility:** Measures retrieval and generation latency.
+- **Quantitative Evaluation:** Benchmarks retrieval and answer quality using RAG evaluation metrics.
 
 ---
 
-## Architecture
+## 2. System Architecture
+
+Veritas is designed as a modular application with separate ingestion, retrieval, generation, API, and presentation layers.
+
+### High-Level Architecture
+
+```mermaid
+flowchart TB
+    USER([User])
+
+    subgraph FRONTEND["Presentation Layer"]
+        UI["Streamlit Web Interface"]
+        CHAT["Conversational Query Interface"]
+        UPLOAD["PDF Upload & Document Filters"]
+        EVIDENCE["Answer & Evidence Viewer"]
+    end
+
+    subgraph BACKEND["Application Layer"]
+        API["FastAPI Backend"]
+        ROUTES["REST API Endpoints"]
+        SCHEMAS["Pydantic Request / Response Models"]
+    end
+
+    subgraph AI["AI Intelligence Layer"]
+        INGEST["Document Ingestion Pipeline"]
+        RETRIEVE["Hybrid Retrieval Engine"]
+        GENERATE["RAG Generation Pipeline"]
+    end
+
+    subgraph STORAGE["Storage & Model Layer"]
+        PDF["Original PDF Documents"]
+        QDRANT[("Qdrant Vector Database")]
+        BM25[("BM25 Keyword Index")]
+        EMBED["Sentence Transformer"]
+        RERANK["Cross-Encoder Reranker"]
+        LLM["Google Gemini"]
+    end
+
+    USER --> UI
+    UI --> CHAT
+    UI --> UPLOAD
+    UI --> EVIDENCE
+
+    UI <-->|HTTP / JSON| API
+    API --> ROUTES
+    API --> SCHEMAS
+
+    ROUTES --> INGEST
+    ROUTES --> RETRIEVE
+
+    INGEST --> PDF
+    INGEST --> EMBED
+    EMBED --> QDRANT
+    INGEST --> BM25
+
+    RETRIEVE --> EMBED
+    RETRIEVE --> QDRANT
+    RETRIEVE --> BM25
+    RETRIEVE --> RERANK
+    RETRIEVE --> GENERATE
+
+    GENERATE --> LLM
+    GENERATE --> API
+    API --> UI
+```
+
+### Architecture Overview
+
+| Layer | Responsibility |
+|---|---|
+| Presentation | User interaction, document uploads, chat interface, and evidence visualization |
+| API | Request validation, endpoint management, and communication between frontend and backend |
+| Ingestion | PDF parsing, text cleaning, chunking, embedding, and indexing |
+| Retrieval | Dense search, BM25, rank fusion, metadata filtering, and reranking |
+| Generation | Context construction, LLM interaction, and grounded answer generation |
+| Storage | Original documents, vector embeddings, and searchable text indexes |
+| Evaluation | Retrieval quality, answer quality, faithfulness, and performance benchmarking |
+
+---
+
+## 3. Document Ingestion Pipeline
+
+Before documents can be searched, Veritas converts unstructured PDF content into searchable representations.
 
 ```mermaid
 flowchart TD
-    A[User / Streamlit UI] -->|HTTP Requests| B[FastAPI Backend]
-    
-    subgraph Ingestion Pipeline
-        B -->|/ingest PDF| C[PDF Parser]
-        C --> D[Recursive Text Chunker]
-        D --> E[SentenceTransformers<br/>all-MiniLM-L6-v2]
-        E --> F[(Vector Store<br/>Pinecone / Qdrant)]
-        D --> G[(BM25 Index)]
-    end
+    A["PDF Upload"] --> B["FastAPI /ingest"]
+    B --> C["PDF Parsing - PyMuPDF"]
+    C --> D["Page-Level Text Extraction"]
+    D --> E["Text Cleaning & Normalization"]
+    E --> F["Recursive Text Chunking"]
+    F --> G["Document Chunks + Metadata"]
 
-    subgraph Hybrid Retrieval & Generation
-        B -->|/query| H[Query Embedder<br/>all-MiniLM-L6-v2]
-        H --> F
-        B -->|/query| G
-        F --> I[Reciprocal Rank Fusion<br/>RRF]
-        G --> I
-        I --> J{ENABLE_RERANKER<br/>= true?}
-        J -->|Yes| K[Cross-Encoder Reranker]
-        J -->|No| L[Top-K Candidates]
-        K --> M[Gemini LLM]
-        L --> M
-        M -->|Grounded Answer + Citations| A
-    end
+    G --> H["Sentence Transformer"]
+    H --> I["384-Dimensional Embeddings"]
+    I --> J[("Qdrant Vector Database")]
 
+    G --> K["BM25 Indexing"]
+    K --> L[("Keyword Search Index")]
+
+    J --> M["Searchable Knowledge Base"]
+    L --> M
 ```
 
-### Core Concepts Used
+### Ingestion Workflow
 
-* **Hybrid Retrieval (Dense + Lexical):** Dense embeddings (`all-MiniLM-L6-v2`) capture semantic meaning, while BM25 catches exact keywords, codes, and product terms.
-* **Reciprocal Rank Fusion (RRF):** Merges rankings from both retrievers into a single unified candidate list without needing arbitrary score normalization.
-* **Cross-Encoder Reranking:** Jointly scores `(query, passage)` pairs to re-order the top candidates for higher precision before passing context to the LLM.
-* **Feature-Flagged Deployment (`ENABLE_RERANKER`):** Defaults to `true` for full local accuracy. Can be set to `false` via an environment variable on memory-constrained cloud environments without altering the codebase.
-* **Observability:** Returns `retrieval_mode`, `retrieval_ms`, and `generation_ms` on every query for easy performance inspection.
+1. **PDF Parsing:** Extracts text page by page using PyMuPDF.
+2. **Text Cleaning:** Normalizes whitespace and handles common PDF extraction artifacts.
+3. **Recursive Chunking:** Splits documents into manageable text segments while preserving document provenance.
+4. **Metadata Preservation:** Associates chunks with document names, page numbers, departments, and document versions.
+5. **Embedding Generation:** Converts chunks into dense semantic vectors using `all-MiniLM-L6-v2`.
+6. **Vector Indexing:** Stores embeddings and metadata in Qdrant.
+7. **Keyword Indexing:** Updates the BM25 index for lexical retrieval.
 
----
-
-## Tech Stack
-
-* **Backend:** Python, FastAPI, Uvicorn
-* **Frontend:** Streamlit
-* **Retrieval & ML:** SentenceTransformers (`all-MiniLM-L6-v2`), Cross-Encoder, BM25, RRF, PyTorch (CPU)
-* **Vector Database:** Pinecone / Qdrant
-* **LLM:** Google Gemini
-* **Containerization:** Docker & Docker Compose
+The result is a searchable knowledge base that supports both semantic and keyword-based retrieval.
 
 ---
 
-## Quick Start (One-Command Local Setup)
+## 4. Advanced Hybrid Retrieval Engine
 
-### Prerequisites
+The central feature of Veritas is its hybrid retrieval architecture.
 
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed and running
-* A Google **Gemini API Key**
-* Your vector store credentials (e.g., **Pinecone API Key** and index name)
+Rather than relying exclusively on vector similarity, the system combines two complementary retrieval approaches.
 
-### 1. Clone the Repository
+### Retrieval Architecture
+
+```mermaid
+flowchart TD
+    Q["User Query"]
+
+    Q --> A["Query Embedding"]
+    Q --> B["BM25 Keyword Search"]
+
+    A --> C["Dense Vector Search"]
+    C --> D[("Qdrant")]
+
+    D --> E["Dense Results"]
+    B --> F["BM25 Results"]
+
+    E --> G["Reciprocal Rank Fusion"]
+    F --> G
+
+    G --> H["Unified Candidate Ranking"]
+
+    H --> I{"Reranking Enabled?"}
+
+    I -->|Yes| J["Cross-Encoder Reranking"]
+    I -->|No| K["Fused Candidate Ranking"]
+
+    J --> L["Final Top-K Context"]
+    K --> L
+
+    L --> M["Context Construction"]
+    M --> N["LLM Generation"]
+    N --> O["Grounded Answer + Sources"]
+```
+
+### Retrieval Components
+
+**1. Dense Vector Retrieval**
+
+Uses Sentence Transformers to convert queries into embeddings and retrieve semantically similar document chunks from Qdrant.
+
+Model: `all-MiniLM-L6-v2`
+
+Embedding dimension: `384`
+
+**2. BM25 Keyword Retrieval**
+
+Uses the BM25 ranking algorithm to identify relevant documents based on lexical matching.
+
+Particularly useful for:
+- Exact terminology
+- Acronyms
+- Technical identifiers
+- Product names
+- Policy codes
+- Rare keywords
+
+**3. Reciprocal Rank Fusion (RRF)**
+
+Combines the rankings produced by dense retrieval and BM25 into one unified candidate list.
+
+RRF uses ranking positions instead of directly comparing raw retrieval scores.
+
+This allows the system to combine different retrieval strategies without requiring their scores to share the same scale.
+
+**4. Cross-Encoder Reranking**
+
+The Cross-Encoder evaluates query-passage pairs jointly to produce more context-aware relevance scores.
+
+Unlike a Bi-Encoder, which independently embeds queries and documents, a Cross-Encoder processes both together.
+
+It reranks the retrieved candidates before the most relevant passages are passed to the generation model.
+
+**5. Metadata Filtering**
+
+Supports document-level filtering so users can restrict retrieval to a selected document.
+
+---
+
+## 5. Grounded Answer Generation
+
+After retrieval and reranking, Veritas constructs a context from the selected document passages.
+
+The context is provided to Google Gemini along with the user's question and instructions to ground the response in the available evidence.
+
+```mermaid
+flowchart TD
+    A["User Question"] --> B["Retrieved Document Chunks"]
+    B --> C["Context Construction"]
+    C --> D["Prompt Assembly"]
+    D --> E["Google Gemini"]
+    E --> F["Generated Answer"]
+    B --> G["Source Metadata"]
+    F --> H["Answer + Citations"]
+    G --> H
+    H --> I["Streamlit Evidence Viewer"]
+```
+
+The generation pipeline is designed to provide:
+
+- Context-aware answers.
+- Supporting document references.
+- Page-level source attribution.
+- Separation between retrieval and generation latency.
+- Evidence that users can inspect instead of relying solely on generated text.
+
+---
+
+## 6. Full-Stack Application Architecture
+
+Veritas separates the user interface from the AI backend.
+
+This allows the retrieval and generation system to operate independently of the presentation layer.
+
+```mermaid
+flowchart LR
+    U["User"] --> S["Streamlit Frontend"]
+
+    S -->|"HTTP Requests"| F["FastAPI Backend"]
+
+    F --> Q["/query"]
+    F --> I["/ingest"]
+    F --> D["/documents"]
+    F --> H["/health"]
+
+    Q --> R["RAG Pipeline"]
+    I --> P["Ingestion Pipeline"]
+    D --> DB["Document Storage"]
+
+    R --> V[("Qdrant")]
+    R --> B["BM25"]
+    R --> G["Gemini"]
+
+    P --> V
+    P --> B
+
+    R --> F
+    F -->|"JSON Response"| S
+    S --> U
+```
+
+### Backend — FastAPI
+
+The backend exposes REST API endpoints for the application.
+
+| Endpoint | Method | Function |
+|---|---|---|
+| `/health` | GET | Checks API availability |
+| `/documents` | GET | Lists available PDF documents |
+| `/ingest` | POST | Uploads and indexes PDF documents |
+| `/query` | POST | Executes the RAG retrieval and generation pipeline |
+
+FastAPI handles request validation, endpoint execution, and structured responses using Pydantic schemas.
+
+Uvicorn runs the API application.
+
+### Frontend — Streamlit
+
+The Streamlit interface provides:
+
+- Document upload functionality.
+- Natural-language question answering.
+- Retrieval-mode selection.
+- Top-K configuration.
+- Document-level filters.
+- Evidence and citation inspection.
+- Retrieval and generation performance indicators.
+
+The frontend communicates with FastAPI over HTTP.
+
+---
+
+## 7. Evaluation & Benchmarking
+
+A RAG system should not be evaluated only by whether it generates an answer.
+
+Its retrieval quality, answer relevance, faithfulness, and execution performance also matter.
+
+Veritas includes a quantitative evaluation workflow that compares two retrieval configurations using the same eight test questions.
+
+### Experimental Configurations
+
+| Configuration | Retrieval Pipeline |
+|---|---|
+| Baseline | Dense Vector Search |
+| Advanced | Dense Search + BM25 + RRF + Cross-Encoder |
+
+Gemini is used as an LLM-based evaluator to assess generated answers and retrieved context against reference answers.
+
+### Benchmark Results
+
+| Evaluation Metric | Dense Vector Baseline | Hybrid + Reranking |
+|---|---:|---:|
+| Context Precision | 0.3875 | 0.5250 |
+| Answer Relevancy | 0.6250 | 0.8625 |
+| Faithfulness | 1.0000 | 1.0000 |
+| Retrieval Latency | 53.26 ms | 628.61 ms |
+
+### Key Observations
+
+- **Context Precision:** Increased from 0.3875 to 0.5250, approximately a 35.5% relative improvement.
+- **Answer Relevancy:** Increased from 0.6250 to 0.8625, approximately a 38% relative improvement.
+- **Faithfulness:** Both configurations received a score of 1.0 on the evaluated examples.
+- **Retrieval Latency:** The advanced pipeline required additional processing time because of hybrid retrieval and Cross-Encoder reranking.
+
+These results illustrate the quality-performance trade-off between lightweight dense retrieval and more sophisticated hybrid retrieval.
+
+**Evaluation note:** The benchmark uses eight questions and LLM-as-a-Judge scoring. Results are preliminary and should not be interpreted as proof of universal accuracy or zero hallucinations. Larger evaluation datasets and independent human validation are needed for stronger conclusions.
+
+---
+
+## 8. Automated Testing & Reliability
+
+Veritas includes an automated testing suite using Pytest.
+
+The purpose is to verify important system behaviors and catch regressions when individual components change.
+
+### Tested Components
+
+| Test Area | Validation |
+|---|---|
+| Chunking | Chunk creation, metadata preservation, and deterministic identifiers |
+| BM25 | Keyword retrieval, acronym handling, and metadata filtering |
+| RRF | Correct rank fusion across retrieval result lists |
+| Prompt Builder | Inclusion of document and page citation information |
+| FastAPI | API health and query endpoint response structure |
+
+External dependencies are mocked where appropriate to keep unit tests fast and independent of live API calls.
+
+### Run Tests
 
 ```bash
-git clone [https://github.com/Shaurayarajpoot/enterprise-knowledge-rag.git](https://github.com/Shaurayarajpoot/enterprise-knowledge-rag.git)
-cd enterprise-knowledge-rag
-
+pytest tests/ -v
 ```
 
-### 2. Configure Environment Variables
-
-Copy the example file and add your API keys:
-
-```bash
-cp .env.example .env
-
-```
-
-*(Never commit your `.env` file to version control.)*
-
-By default, `ENABLE_RERANKER` is set to `true` so the full Hybrid RAG + Cross-Encoder pipeline runs automatically.
-
-### 3. Run with Docker Compose
-
-```bash
-docker compose up --build
-
-```
-
-Once the containers are up:
-
-* **Streamlit UI:** `http://localhost:8501`
-* **FastAPI Docs (Swagger):** `http://localhost:8000/docs`
-* **Health Check:** `http://localhost:8000/health`
+**Current test status:** 5 tests passing.
 
 ---
 
-## How to Use
+## 9. Technology Stack
 
-1. **Upload a Document:** Open the Streamlit UI, upload a PDF, and specify optional metadata (`department`, `doc_version`). The backend parses, chunks, embeds, and indexes it into both the vector store and BM25.
-2. **Ask a Question:** Enter your question in the chat/query interface. You can optionally filter by a specific document name (`doc_name`) and choose the retrieval mode.
-3. **Inspect the Response:** Review the generated answer, cited source chunks, and timing breakdown (`retrieval_ms` and `generation_ms`).
-
----
-
-## API Reference
-
-| Endpoint | Method | Description |
-| --- | --- | --- |
-| `/health` | `GET` | Confirms the FastAPI service is running. |
-| `/documents` | `GET` | Lists all ingested PDF files stored in `data/raw_pdfs`. |
-| `/ingest` | `POST` | Accepts a PDF upload, chunks and embeds it, and updates the vector store + BM25 index. |
-| `/query` | `POST` | Runs retrieval, optional Cross-Encoder reranking, and Gemini generation. |
-
-### Example `/query` Request
-
-```bash
-curl -X POST "http://localhost:8000/query" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "query": "What are the key compliance requirements mentioned in the document?",
-    "top_k": 5,
-    "mode": "hybrid"
-  }'
-
-```
+| Category | Technologies |
+|---|---|
+| Programming Language | Python |
+| Backend Framework | FastAPI |
+| API Server | Uvicorn |
+| Frontend | Streamlit |
+| PDF Processing | PyMuPDF |
+| Data Validation | Pydantic |
+| Text Chunking | Recursive Text Chunking |
+| Embedding Model | Sentence Transformers — all-MiniLM-L6-v2 |
+| Vector Database | Qdrant |
+| Keyword Retrieval | BM25 — rank-bm25 |
+| Rank Fusion | Reciprocal Rank Fusion |
+| Reranking | Cross-Encoder — ms-marco-MiniLM-L-6-v2 |
+| LLM | Google Gemini |
+| Evaluation | Custom RAG Evaluator / LLM-as-a-Judge |
+| Testing | Pytest |
 
 ---
 
-## Project Structure
+## 10. Project Structure
 
 ```text
 enterprise-knowledge-rag/
+│
 ├── src/
 │   ├── api/
-│   │   ├── main.py            # FastAPI app, routes, ENABLE_RERANKER flag
-│   │   └── schemas.py         # Pydantic request/response models
+│   │   ├── main.py
+│   │   └── schemas.py
+│   │
 │   ├── ingestion/
-│   │   ├── parser.py          # PDF text extraction
-│   │   └── chunker.py         # Recursive text chunking
+│   │   ├── parser.py
+│   │   └── chunker.py
+│   │
 │   ├── retrieval/
-│   │   ├── embedder.py        # SentenceTransformer wrapper
-│   │   ├── reranker.py        # Cross-Encoder reranking
-│   │   └── vector_store.py    # Vector store operations
+│   │   ├── embedder.py
+│   │   ├── vector_store.py
+│   │   └── reranker.py
+│   │
 │   ├── generation/
-│   │   └── rag_pipeline.py    # End-to-end RAG orchestration
+│   │   └── rag_pipeline.py
+│   │
+│   ├── evaluation/
+│   │   └── evaluator.py
+│   │
 │   ├── ui/
-│   │   └── app.py             # Streamlit frontend
-│   └── config.py              # Environment & app configuration
-├── data/raw_pdfs/             # Uploaded source PDFs
-├── Dockerfile                 # CPU-only PyTorch container build
-├── docker-compose.yml         # Multi-service local setup
-└── .env.example               # Template for required environment variables
-
+│   │   └── app.py
+│   │
+│   └── config.py
+│
+├── tests/
+│   └── test_rag_system.py
+│
+├── scripts/
+│   └── run_evaluation.py
+│
+├── data/
+│   ├── raw_pdfs/
+│   └── processed/
+│
+├── .env.example
+├── .gitignore
+├── README.md
+└── requirements.txt
 ```
 
 ---
 
-## Design Note: Running Locally vs. Free Cloud Tiers
+## 11. Getting Started
 
-The full stack loads both `all-MiniLM-L6-v2` and a Cross-Encoder model via PyTorch. Because combining two transformer models with FastAPI exceeds standard **512 MB** free-tier memory limits, the API includes an `ENABLE_RERANKER` environment variable flag:
+### Prerequisites
 
-* **Local / High-RAM servers (default):** `ENABLE_RERANKER=true` (full Cross-Encoder reranking).
-* **Low-RAM environments:** `ENABLE_RERANKER=false` (skips loading the Cross-Encoder model on startup).
+- Python 3.11
+- Git
+- Google Gemini API key
+- Internet connection for downloading models and accessing the Gemini API
 
-For the cleanest evaluation, run it locally with Docker Compose as shown above.
+Qdrant can run locally, so a hosted vector database is not required for the default local setup.
 
+### Step 1 — Clone the Repository
+
+```bash
+git clone https://github.com/Shaurayarajpoot/enterprise-knowledge-rag.git
+
+cd enterprise-knowledge-rag
 ```
 
-### How to Add It to Your Repo
-1. Paste this into `README.md` in your project folder (`C:\Users\shaur\Desktop\enterprise-knowledge-rag\README.md`).
-2. When you finish recording your video later, replace the `[Add your 2-minute unlisted YouTube or Loom demo link here once recorded]` line with your real link.
-3. Commit and push:
-   ```powershell
-   git add README.md
-   git commit -m "docs: add professional README with architecture diagram and Docker guide"
-   git push
+### Step 2 — Create a Virtual Environment
 
+```bash
+python -m venv .venv
 ```
+
+Activate it on Windows:
+
+```powershell
+.venv\Scripts\activate
+```
+
+### Step 3 — Install Dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### Step 4 — Configure Environment Variables
+
+Create a `.env` file using `.env.example` as a template.
+
+Add the required Gemini API configuration and other project settings.
+
+Never commit API keys or other secrets to GitHub.
+
+### Step 5 — Start the Backend
+
+```bash
+uvicorn src.api.main:app --reload
+```
+
+The FastAPI backend will be available at:
+
+```text
+http://127.0.0.1:8000
+```
+
+Interactive API documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### Step 6 — Start the Frontend
+
+Open another terminal and activate the same virtual environment.
+
+```bash
+streamlit run src/ui/app.py
+```
+
+Open the local Streamlit address displayed in your terminal, usually:
+
+```text
+http://localhost:8501
+```
+
+---
+
+## 12. Example API Request
+
+### Query the Knowledge Base
+
+**Endpoint:** `POST /query`
+
+```json
+{
+  "query": "What are the company's greenhouse gas emission targets?",
+  "top_k": 5,
+  "mode": "hybrid"
+}
+```
+
+The API returns a structured response containing:
+
+- Original query.
+- Generated answer.
+- Retrieval mode.
+- Retrieval latency.
+- Generation latency.
+- Supporting source information.
+
+The exact request and response fields are defined by the Pydantic schemas.
+
+---
+
+## 13. Engineering Decisions
+
+### Why Hybrid Retrieval?
+
+Dense retrieval captures semantic relationships, while BM25 identifies exact lexical matches.
+
+Combining them provides a more flexible retrieval strategy for enterprise documents containing both natural-language descriptions and technical terminology.
+
+### Why Qdrant?
+
+Qdrant provides vector storage, similarity search, metadata filtering, and approximate nearest-neighbor indexing.
+
+It supports local development without requiring a paid hosted vector database.
+
+### Why a Cross-Encoder?
+
+Initial retrieval systems prioritize speed and candidate recall.
+
+A Cross-Encoder provides a more detailed relevance assessment over a smaller candidate set, improving ranking at the cost of additional computation.
+
+### Why FastAPI?
+
+FastAPI separates the AI backend from the frontend and exposes reusable REST endpoints.
+
+This makes it easier to integrate other clients and independently evolve the application.
+
+### Why Streamlit?
+
+Streamlit provides a practical way to build and iterate on an interactive AI application without spending most of the development effort on frontend infrastructure.
+
+### Why Separate Evaluation?
+
+A working chatbot does not necessarily imply a good retrieval system.
+
+Benchmarking helps identify whether changes improve answer relevance and retrieval quality, and what additional latency they introduce.
+
+---
+
+## 14. Future Engineering Roadmap
+
+The current implementation establishes the core Advanced RAG and full-stack application.
+
+Potential next improvements include:
+
+- [ ] Query rewriting and multi-query retrieval.
+- [ ] Context compression and selection.
+- [ ] Improved abstention for unsupported questions.
+- [ ] Expanded evaluation dataset and human-reviewed ground truth.
+- [ ] Detailed tracing and observability.
+- [ ] Authentication and document-level access control.
+- [ ] Persistent conversation history.
+- [ ] Docker and Docker Compose deployment.
+- [ ] Continuous Integration with GitHub Actions.
+- [ ] MCP integration and Agentic RAG workflows.
+- [ ] Cloud deployment and production monitoring.
+
+---
+
+## 15. Limitations
+
+Veritas is an evolving AI engineering project and should not yet be treated as a fully hardened enterprise production service.
+
+Current considerations include:
+
+- Retrieval and generation quality depend on document extraction, chunking, embedding quality, and the underlying LLM.
+- Cross-Encoder reranking introduces additional latency, especially on CPU.
+- The current evaluation benchmark is relatively small.
+- LLM-based evaluation is not a substitute for independent human validation.
+- Production use would require stronger authentication, authorization, document isolation, upload validation, monitoring, and deployment hardening.
+
+These are important engineering considerations rather than problems that can be solved by retrieval quality alone.
+
+---
+
+## 16. Demo
+
+**Video Demonstration:** Coming soon.
+
+The demonstration will cover:
+
+1. Uploading enterprise PDF documents.
+2. Document ingestion and indexing.
+3. Asking questions through the Streamlit interface.
+4. Comparing dense and hybrid retrieval.
+5. Inspecting Cross-Encoder reranking and source citations.
+6. Reviewing evaluation and latency metrics.
+
+---
+
+## 17. Author
+
+**Shauraya Rajpoot**
+
+Integrated B.Tech + M.Tech — Data Science & Artificial Intelligence
+
+Rajiv Gandhi Institute of Petroleum Technology (RGIPT)
+
+- GitHub: https://github.com/Shaurayarajpoot
+- LinkedIn: https://linkedin.com/in/shauraya
+
+---
+
+<p align="center">
+  <strong>Veritas — Turning Enterprise Documents into Searchable, Evidence-Grounded Knowledge.</strong>
+</p>
