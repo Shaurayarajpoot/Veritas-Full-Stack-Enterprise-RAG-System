@@ -1,4 +1,5 @@
-﻿from contextlib import asynccontextmanager
+﻿import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 import shutil
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -15,13 +16,14 @@ rag_pipeline: EnterpriseRAGPipeline | None = None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global rag_pipeline
-    rag_pipeline = EnterpriseRAGPipeline(use_reranker=True)
+    enable_reranker = os.getenv("ENABLE_RERANKER", "true").lower() in {"1", "true", "yes"}
+    rag_pipeline = EnterpriseRAGPipeline(use_reranker=enable_reranker)
     yield
 
 
 app = FastAPI(
     title="Enterprise Knowledge Intelligence API",
-    description="Modular Hybrid RAG System (Qdrant + BM25 + RRF + Cross-Encoder + Gemini)",
+    description="Modular Hybrid RAG System (Pinecone/Qdrant + BM25 + RRF + Cross-Encoder + Gemini)",
     version="1.0.0",
     lifespan=lifespan,
 )
@@ -98,5 +100,5 @@ async def ingest_pdf(
         filename=file.filename,
         pages_parsed=len(pages),
         chunks_indexed=len(chunks),
-        message="Document parsed, embedded, and indexed into Qdrant + BM25.",
+        message="Document parsed, embedded, and indexed into vector store + BM25.",
     )
