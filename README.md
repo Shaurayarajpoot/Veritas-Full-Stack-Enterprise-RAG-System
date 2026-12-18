@@ -1,6 +1,4 @@
-﻿Here is a clean, human-written, recruiter-ready `README.md` tailored to your exact repository (`enterprise-knowledge-rag`). You can copy and paste this directly into your `README.md` file, commit it, and push it to GitHub.
-
-```markdown
+﻿```markdown
 # Enterprise Knowledge RAG
 
 A modular, production-style Hybrid Retrieval-Augmented Generation (RAG) system built for accurate question answering over enterprise PDF documents. It combines dense vector search, BM25 keyword search, Reciprocal Rank Fusion (RRF), Cross-Encoder reranking, and Gemini generation behind a FastAPI backend and Streamlit interface.
